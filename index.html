@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Vibe Remote</title>
+    <style>
+        :root { --bg-color: #121212; --fg-color: #FFFFFF; --btn-color: #282828; --btn-active: #404040; --text-muted: #b3b3b3; }
+        body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg-color); color: var(--fg-color); text-align: center; margin: 0; padding: 20px; }
+        .now-playing { margin-bottom: 40px; min-height: 80px; }
+        .now-playing h2 { margin: 0; font-size: 1.2em; }
+        .now-playing p { margin: 5px 0 0; color: var(--text-muted); }
+        .remote-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; max-width: 400px; margin: auto; }
+        button { background: var(--btn-color); color: var(--fg-color); border: none; border-radius: 50%; width: 90px; height: 90px; font-size: 24px; cursor: pointer; transition: background 0.2s; user-select: none; }
+        button:active { background: var(--btn-active); }
+        #key-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; }
+        #key-box { background: var(--btn-color); padding: 20px; border-radius: 8px; }
+        #key-box input { width: 90%; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+    <div class="now-playing" id="now-playing">
+        <h2>Connecting...</h2>
+        <p>Enter your Ably API Key if prompted.</p>
+    </div>
+
+    <div class="remote-grid">
+        <button onclick="sendCommand('prev')">⏮</button>
+        <button onclick="sendCommand('playpause')">⏯</button>
+        <button onclick="sendCommand('next')">⏭</button>
+    </div>
+
+    <div id="key-modal">
+        <div id="key-box">
+            <h3>Enter Ably API Key</h3>
+            <input type="password" id="apiKeyInput" placeholder="Paste your key here">
+            <button id="saveKeyButton">Save & Connect</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.ably.io/lib/ably.min-1.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const nowPlayingDiv = document.getElementById('now-playing');
+            const keyModal = document.getElementById('key-modal');
+            const apiKeyInput = document.getElementById('apiKeyInput');
+            const saveKeyButton = document.getElementById('saveKeyButton');
+
+            const CONTROL_CHANNEL = "vibe-control";
+            const STATE_CHANNEL = "vibe-state";
+            let controlChannel, stateChannel;
+
+            function initializeAbly(apiKey) {
+                const ably = new Ably.Realtime(apiKey);
+                controlChannel = ably.channels.get(CONTROL_CHANNEL);
+                stateChannel = ably.channels.get(STATE_CHANNEL);
+
+                ably.connection.on('connected', () => {
+                    nowPlayingDiv.innerHTML = `<h2>Connected</h2><p>Ready for vibes!</p>`;
+                });
+                
+                stateChannel.subscribe('state-update', (message) => {
+                    const state = message.data;
+                    nowPlayingDiv.innerHTML = `
+                        <h2>${state.title || 'Unknown Title'}</h2>
+                        <p>${state.artist || 'Unknown Artist'}</p>
+                    `;
+                });
+            }
+
+            window.sendCommand = function(command) {
+                if (controlChannel) {
+                    controlChannel.publish('command', { command: command });
+                } else {
+                    alert("Not connected. Please check your API key.");
+                }
+            }
+            
+            saveKeyButton.addEventListener('click', () => {
+                const apiKey = apiKeyInput.value.trim();
+                if (apiKey) {
+                    localStorage.setItem('ablyApiKey', apiKey);
+                    keyModal.style.display = 'none';
+                    initializeAbly(apiKey);
+                }
+            });
+
+            // --- Main Logic ---
+            const savedApiKey = localStorage.getItem('ablyApiKey');
+            if (savedApiKey) {
+                initializeAbly(savedApiKey);
+            } else {
+                keyModal.style.display = 'flex';
+            }
+        });
+    </script>
+</body>
+</html>
